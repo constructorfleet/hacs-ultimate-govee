@@ -25,7 +25,7 @@ Home Assistant surface, device fleet, and transport routing. Has its own file as
 
 - Order: BLE GATT, LAN UDP, local MQTT, cloud MQTT. The first adapter where `supports()` and `supports_command()` both hold gets the command.
 - Fallback happens only on `TransportNotSent`. Any other exception propagates, so an adapter must raise `TransportNotSent` only when nothing was accepted.
-- BLE declines colour (layout is family-specific); LAN and BLE decline `ACTION_CLOUD`.
+- BLE declines colour (layout is family-specific) and per-gang power (no documented frame); LAN and BLE decline `ACTION_CLOUD`.
 - Local MQTT and BLE broadcast are registered but report `supported=False`. Keep them visible in diagnostics.
 - Cloud status polls skip devices whose state is offline.
 - Adapters declare `scan_interval`; the router owns the clock. Do not add timers inside adapters.

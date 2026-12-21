@@ -87,6 +87,5 @@ CI runs the same ruff and pytest commands, plus hassfest and HACS validation. Th
 
 ## NOTES
 
-- ADR 0002 and the glossary's Transport entry predate the BLE GATT adapter and still say only AWS IoT and LAN are implemented. The code is right.
 - `pyproject.toml` says version 0.1.0; release-please does not manage it. `version.txt` and `manifest.json` hold the real version.
 - `constructorfleet/govee-ultimate` (domain `govee`) is a separate, older integration. A traceback under `custom_components/govee/` is not from this repo.
