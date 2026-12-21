@@ -35,3 +35,38 @@ async def test_diagnostics_renders_typed_transport_status_as_json(
     assert diagnostics["transports"]["cloud_mqtt"]["enabled"] is False
     # The payload must survive Home Assistant's JSON serializer.
     assert json.loads(json.dumps(diagnostics))["transports"]["ble_gatt"]["kind"] == "ble_gatt"
+
+
+async def test_diagnostics_redacts_account_and_device_identifiers(
+    hass: Any, tmp_path: Path
+) -> None:
+    device_id = "11:22:AA:BB:CC:DD:EE:FF"
+    ignored_id = "33:44:AA:BB:CC:DD:EE:00"
+    ble_mac = "AA:BB:CC:DD:EE:FF"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"email": "user@example.com", "password": "secret"},
+        options={"enable_iot": False, "ignored_devices": [ignored_id]},
+    )
+    entry.add_to_hass(hass)
+    coordinator = GoveeCoordinator(hass, entry, async_get_clientsession(hass), tmp_path)
+    entry.runtime_data = coordinator
+    settings = {"device": device_id, "bleMac": ble_mac, "versionSoft": "1.0.0"}
+    coordinator.fleet.refresh(
+        [
+            {
+                "device": device_id,
+                "sku": "H6001",
+                "deviceName": "Lamp",
+                "deviceExt": {"deviceSettings": json.dumps(settings)},
+            }
+        ]
+    )
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    rendered = json.dumps(diagnostics)
+    for identifier in ("user@example.com", device_id, ignored_id, ble_mac):
+        assert identifier not in rendered
+    assert diagnostics["devices"][0]["sku"] == "H6001"
+    assert diagnostics["devices"][0]["settings"]["versionSoft"] == "1.0.0"

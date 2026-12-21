@@ -13,6 +13,8 @@ from .const import (
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_TOPIC,
     CONF_CLIENT_ID,
+    CONF_EMAIL,
+    CONF_IGNORED_DEVICES,
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
 )
@@ -24,12 +26,17 @@ REDACTED_KEYS = {
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_TOPIC,
     CONF_CLIENT_ID,
+    CONF_EMAIL,
+    CONF_IGNORED_DEVICES,
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
+    "device",
+    "device_id",
     "wifiMac",
     "wifiName",
     "bleName",
     "bleAddress",
+    "bleMac",
     "ble_address",
     "address",
     "topic",
@@ -48,7 +55,7 @@ async def async_get_config_entry_diagnostics(
     lan = statuses.get(TransportKind.LAN_UDP.value)
     return {
         "data": _redact(dict(entry.data)),
-        "options": coordinator.govee_options.as_dict(),
+        "options": _redact(coordinator.govee_options.as_dict()),
         "transports": {kind: record.as_dict() for kind, record in statuses.items()},
         "iot": {
             "enabled": bool(iot and iot.enabled),
