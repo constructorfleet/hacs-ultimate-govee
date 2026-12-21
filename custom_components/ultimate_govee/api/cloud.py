@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from typing import Any
 
 import aiohttp
@@ -13,11 +12,7 @@ from ..const import (
     IOT_CERT_URL,
     TAP_TO_RUN_URL,
 )
-from .auth import GoveeAuth, GoveeAuthError
-
-
-class GoveeApiError(Exception):
-    """Raised when the Govee API returns an error."""
+from .auth import GoveeApiError, GoveeAuth
 
 
 class GoveeCloud:
@@ -66,9 +61,9 @@ class GoveeCloud:
                 method, url, headers=self._auth.headers, **kwargs
             ) as response:
                 data = await _json(response)
-                if response.status == 401 and attempt == 0:
-                    with contextlib.suppress(GoveeAuthError):
-                        await self._auth.refresh()
+                # Govee reports an expired token as HTTP 200 with 401 in the body.
+                if 401 in (response.status, data.get("status")) and attempt == 0:
+                    await self._auth.login()
                     continue
                 if response.status >= 400:
                     message = data.get("message") or data.get("msg") or response.reason
@@ -77,7 +72,7 @@ class GoveeCloud:
                     message = data.get("message") or data.get("msg")
                     raise GoveeApiError(str(message))
                 return data
-        raise GoveeApiError("Govee rejected the request after refreshing the token")
+        raise GoveeApiError("Govee rejected the request after logging in again")
 
 
 def _flatten_effects(data: Any) -> list[dict[str, Any]]:

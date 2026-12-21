@@ -7,15 +7,23 @@ from typing import Any
 
 import aiohttp
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api.auth import GoveeAuth, GoveeAuthError, generate_client_id
-from .api.cloud import GoveeApiError, GoveeCloud
+from .api.auth import (
+    GoveeApiError,
+    GoveeAuth,
+    GoveeAuthError,
+    GoveeVerificationRequired,
+    generate_client_id,
+)
+from .api.cloud import GoveeCloud
 from .const import (
+    CONF_CLIENT_ID,
+    CONF_CODE,
     CONF_EMAIL,
     CONF_ENABLE_EFFECTS,
     CONF_ENABLE_IOT,
@@ -33,43 +41,32 @@ from .options import GoveeOptions
 
 _LOGGER = logging.getLogger(__name__)
 
+VERIFICATION_REQUIRED = "verification_required"
+
 
 class UltimateGoveeConfigFlow(ConfigFlow, domain=DOMAIN):
     """Log in to a Govee account."""
 
     VERSION = 1
 
+    _auth: GoveeAuth
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Ask for the account credentials."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            auth = GoveeAuth(
+            self._auth = GoveeAuth(
                 async_get_clientsession(self.hass),
                 email=user_input[CONF_EMAIL],
                 password=user_input[CONF_PASSWORD],
                 client_id=generate_client_id(),
             )
-            try:
-                await auth.login()
-                await GoveeCloud(async_get_clientsession(self.hass), auth).get_devices()
-            except GoveeAuthError:
-                errors["base"] = "invalid_auth"
-            except GoveeApiError, aiohttp.ClientError, TimeoutError:
-                errors["base"] = "cannot_connect"
-            except Exception:
-                _LOGGER.exception("Unexpected error validating Govee credentials")
-                errors["base"] = "unknown"
-            else:
-                await self.async_set_unique_id(auth.account_id)
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=str(auth.account_id or user_input[CONF_EMAIL]),
-                    data={
-                        CONF_EMAIL: user_input[CONF_EMAIL],
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                        **auth.token_data(),
-                    },
-                )
+            error = await self._async_login()
+            if error is None:
+                return await self._async_finish()
+            if error == VERIFICATION_REQUIRED:
+                return await self.async_step_verify()
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="user",
@@ -95,37 +92,88 @@ class UltimateGoveeConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="reauth_failed")
         errors: dict[str, str] = {}
         if user_input is not None:
-            auth = GoveeAuth(
+            self._auth = GoveeAuth(
                 async_get_clientsession(self.hass),
                 email=entry.data[CONF_EMAIL],
                 password=user_input[CONF_PASSWORD],
-                client_id=generate_client_id(),
+                # Govee remembers a verified client, so keep the same id.
+                client_id=entry.data.get(CONF_CLIENT_ID),
             )
-            try:
-                await auth.login()
-            except GoveeAuthError:
-                errors["base"] = "invalid_auth"
-            except GoveeApiError, aiohttp.ClientError, TimeoutError:
-                errors["base"] = "cannot_connect"
-            else:
-                if entry.unique_id and auth.account_id and entry.unique_id != auth.account_id:
-                    return self.async_abort(reason="wrong_account")
-                self.hass.config_entries.async_update_entry(
-                    entry,
-                    data={
-                        **entry.data,
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                        **auth.token_data(),
-                    },
-                )
-                await self.hass.config_entries.async_reload(entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
+            error = await self._async_login()
+            if error is None:
+                return await self._async_finish()
+            if error == VERIFICATION_REQUIRED:
+                return await self.async_step_verify()
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="reauth_confirm",
             description_placeholders={CONF_EMAIL: entry.data[CONF_EMAIL]},
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
             errors=errors,
+        )
+
+    async def async_step_verify(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Ask for the login code Govee emailed."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            error = await self._async_login(user_input[CONF_CODE].strip())
+            if error is None:
+                return await self._async_finish()
+            errors["base"] = error
+
+        return self.async_show_form(
+            step_id="verify",
+            description_placeholders={CONF_EMAIL: self._auth.email},
+            data_schema=vol.Schema({vol.Required(CONF_CODE): str}),
+            errors=errors,
+        )
+
+    async def _async_login(self, code: str | None = None) -> str | None:
+        """Log in and check the token works; return an error key on failure."""
+        try:
+            # A code works once. Keep the token it bought if a later call failed.
+            if not self._auth.access_token:
+                await self._auth.login(code)
+            await GoveeCloud(async_get_clientsession(self.hass), self._auth).get_devices()
+        except GoveeVerificationRequired:
+            return "invalid_code" if code is not None else await self._async_request_code()
+        except GoveeAuthError:
+            return "invalid_code" if code is not None else "invalid_auth"
+        except GoveeApiError, aiohttp.ClientError, TimeoutError:
+            return "cannot_connect"
+        except Exception:
+            _LOGGER.exception("Unexpected error validating Govee credentials")
+            return "unknown"
+        return None
+
+    async def _async_request_code(self) -> str:
+        """Have Govee email a code; return the error key that describes the result."""
+        try:
+            await self._auth.request_code()
+        except GoveeApiError, aiohttp.ClientError, TimeoutError:
+            return "cannot_connect"
+        return VERIFICATION_REQUIRED
+
+    async def _async_finish(self) -> FlowResult:
+        """Create the entry, or update the one being reauthenticated."""
+        data = {CONF_PASSWORD: self._auth.password, **self._auth.token_data()}
+        if self.source == SOURCE_REAUTH:
+            entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+            if entry is None:
+                return self.async_abort(reason="reauth_failed")
+            account_id = self._auth.account_id
+            if entry.unique_id and account_id and str(entry.unique_id) != account_id:
+                return self.async_abort(reason="wrong_account")
+            self.hass.config_entries.async_update_entry(entry, data={**entry.data, **data})
+            await self.hass.config_entries.async_reload(entry.entry_id)
+            return self.async_abort(reason="reauth_successful")
+
+        await self.async_set_unique_id(self._auth.account_id)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=self._auth.account_id or self._auth.email,
+            data={CONF_EMAIL: self._auth.email, **data},
         )
 
     @staticmethod

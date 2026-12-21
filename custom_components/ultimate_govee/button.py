@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api.auth import GoveeAuthError
 from .api.cloud import GoveeApiError
 from .const import DOMAIN, MANUFACTURER, NAME
 from .coordinator import GoveeCoordinator
@@ -31,7 +32,7 @@ async def async_setup_entry(
         return
     try:
         tap_to_runs = await coordinator.async_get_tap_to_runs()
-    except (GoveeApiError, aiohttp.ClientError, OSError) as err:
+    except (GoveeApiError, GoveeAuthError, aiohttp.ClientError, OSError) as err:
         _LOGGER.warning("Unable to load Govee tap-to-runs: %s", err)
         return
     async_add_entities(

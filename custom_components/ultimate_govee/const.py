@@ -10,9 +10,9 @@ NAME: Final = "Ultimate Govee"
 
 CONF_EMAIL: Final = "email"
 CONF_PASSWORD: Final = "password"
+CONF_CODE: Final = "code"
 CONF_ACCESS_TOKEN: Final = "access_token"
 CONF_REFRESH_TOKEN: Final = "refresh_token"
-CONF_TOKEN_EXPIRES_AT: Final = "token_expires_at"
 CONF_CLIENT_ID: Final = "client_id"
 CONF_ACCOUNT_ID: Final = "account_id"
 CONF_ACCOUNT_TOPIC: Final = "account_topic"
@@ -47,16 +47,16 @@ PLATFORMS: Final = [
 ]
 
 # Cloud API endpoints (the same ones the Govee Home app uses).
-AUTH_URL: Final = "https://app2.govee.com/account/rest/account/v1/login"
-REFRESH_URL: Final = "https://app2.govee.com/account/rest/v1/first/refresh-tokens"
+AUTH_URL: Final = "https://app2.govee.com/account/rest/account/v2/login"
+VERIFICATION_URL: Final = "https://app2.govee.com/account/rest/account/v1/verification"
 IOT_CERT_URL: Final = "https://app2.govee.com/app/v1/account/iot/key"
 DEVICE_LIST_URL: Final = "https://app2.govee.com/device/rest/devices/v1/list"
 EFFECT_LIBRARY_URL: Final = "https://app2.govee.com/appsku/v1/light-effect-libraries"
 TAP_TO_RUN_URL: Final = "https://app2.govee.com/bff-app/v1/exec-plat/home"
 
-APP_VERSION: Final = "5.6.01"
+APP_VERSION: Final = "7.4.10"
 USER_AGENT: Final = (
-    "GoveeHome/5.6.01 (com.ihoment.GoVeeSensor; build:2; iOS 16.5.0) Alamofire/5.6.4"
+    "GoveeHome/7.4.10 (com.ihoment.GoVeeSensor; build:8; iOS 26.5.0) Alamofire/5.11.0"
 )
 
 # Amazon Root CA 1, used by the AWS IoT broker.

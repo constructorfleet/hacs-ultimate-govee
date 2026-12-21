@@ -10,6 +10,7 @@ from typing import Any
 
 import aiohttp
 
+from .api.auth import GoveeAuthError
 from .api.cloud import GoveeApiError, GoveeCloud
 from .models import GoveeDevice
 
@@ -74,7 +75,7 @@ class EffectsLibrary:
                 device.sku,
                 device=device.device_id,
             )
-        except (GoveeApiError, aiohttp.ClientError, TimeoutError, OSError) as err:
+        except (GoveeApiError, GoveeAuthError, aiohttp.ClientError, OSError) as err:
             _LOGGER.debug("Unable to load effects for %s: %s", device.name, err)
             effects: tuple[Effect, ...] = ()
         else:

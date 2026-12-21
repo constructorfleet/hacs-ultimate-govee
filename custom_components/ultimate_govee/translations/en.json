@@ -9,6 +9,13 @@
           "password": "Password"
         }
       },
+      "verify": {
+        "title": "Check your email",
+        "description": "Govee sent a login code to {email}. Enter it to finish signing in.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "reauth_confirm": {
         "title": "Reauthenticate Govee",
         "description": "The stored session for {email} is no longer valid. Enter the password to continue.",
@@ -19,10 +26,12 @@
     },
     "error": {
       "invalid_auth": "Govee rejected the email or password.",
+      "invalid_code": "Govee rejected the code. Check it, or start again to get a new one.",
       "cannot_connect": "Could not reach Govee.",
       "unknown": "Unexpected error."
     },
     "abort": {
+      "already_configured": "This Govee account is already set up.",
       "reauth_successful": "Reauthentication succeeded.",
       "wrong_account": "These credentials belong to a different Govee account.",
       "reauth_failed": "The config entry being reauthenticated no longer exists."
