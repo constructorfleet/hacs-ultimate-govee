@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 
 from .const import (
+    CONF_ENABLE_BLE,
     CONF_ENABLE_EFFECTS,
     CONF_ENABLE_IOT,
     CONF_ENABLE_LAN,
@@ -16,6 +17,7 @@ from .const import (
     CONF_IGNORED_DEVICES,
     CONF_LAN_SCAN_INTERVAL,
     CONF_POLL_INTERVAL,
+    DEFAULT_ENABLE_BLE,
     DEFAULT_ENABLE_EFFECTS,
     DEFAULT_ENABLE_IOT,
     DEFAULT_ENABLE_LAN,
@@ -31,6 +33,7 @@ class GoveeOptions:
 
     poll_interval: int
     lan_scan_interval: int
+    enable_ble: bool
     enable_lan: bool
     enable_iot: bool
     enable_effects: bool
@@ -44,6 +47,7 @@ class GoveeOptions:
         return cls(
             poll_interval=int(mapping.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)),
             lan_scan_interval=int(mapping.get(CONF_LAN_SCAN_INTERVAL, DEFAULT_LAN_SCAN_INTERVAL)),
+            enable_ble=bool(mapping.get(CONF_ENABLE_BLE, DEFAULT_ENABLE_BLE)),
             enable_lan=bool(mapping.get(CONF_ENABLE_LAN, DEFAULT_ENABLE_LAN)),
             enable_iot=bool(mapping.get(CONF_ENABLE_IOT, DEFAULT_ENABLE_IOT)),
             enable_effects=bool(mapping.get(CONF_ENABLE_EFFECTS, DEFAULT_ENABLE_EFFECTS)),
@@ -65,6 +69,7 @@ class GoveeOptions:
         return {
             CONF_POLL_INTERVAL: self.poll_interval,
             CONF_LAN_SCAN_INTERVAL: self.lan_scan_interval,
+            CONF_ENABLE_BLE: self.enable_ble,
             CONF_ENABLE_LAN: self.enable_lan,
             CONF_ENABLE_IOT: self.enable_iot,
             CONF_ENABLE_EFFECTS: self.enable_effects,

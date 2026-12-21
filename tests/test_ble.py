@@ -125,6 +125,9 @@ class FakeIot:
     ) -> None:
         self.sent.append((topic, command, data, cmd_version, msg_type))
 
+    def request_status(self, topic: str, cmd_version: int = 2) -> None:
+        return
+
 
 async def test_turn_frame_has_documented_opcode_and_bcc() -> None:
     managers: list[FakeManager] = []
@@ -307,7 +310,7 @@ async def test_transport_without_ha_bluetooth_stays_unsupported() -> None:
     assert transport.status()["enabled"] is False
 
 
-async def test_ble_broadcast_remains_an_explicit_receive_only_placeholder() -> None:
+async def test_ble_broadcast_never_claims_a_device() -> None:
     transport = BleBroadcastTransport()
 
     assert transport.supported is False
@@ -392,18 +395,27 @@ async def test_async_stop_closes_every_manager() -> None:
     assert transport.connected is False
 
 
+# Literals on purpose: these are the addresses real devices expose.
+WRITE_UUID = "00010203-0405-0607-0809-0a0b0c0d2b11"
+NOTIFY_UUID = "00010203-0405-0607-0809-0a0b0c0d2b10"
+VERSION_UUID = "00010203-0405-0607-0809-0a0b0c0d2b12"
+
+
 class FakeCharacteristic:
-    uuid = ble_api.GOVEE_CHARACTERISTIC_UUID
+    def __init__(self, uuid: str, *properties: str) -> None:
+        self.uuid = uuid
+        self.properties = list(properties)
 
 
 class FakeService:
     def __init__(self) -> None:
-        self.characteristic = FakeCharacteristic()
+        self.characteristics = {
+            WRITE_UUID: FakeCharacteristic(WRITE_UUID, "read", "write-without-response"),
+            NOTIFY_UUID: FakeCharacteristic(NOTIFY_UUID, "read", "notify"),
+        }
 
     def get_characteristic(self, uuid: str) -> FakeCharacteristic | None:
-        if uuid.lower() == ble_api.GOVEE_CHARACTERISTIC_UUID:
-            return self.characteristic
-        return None
+        return self.characteristics.get(uuid.lower())
 
 
 class FakeServices:
@@ -425,20 +437,23 @@ class FakeClient:
         self.services = FakeServices()
         self.writes: list[tuple[Any, bytes, bool]] = []
         self.notifications: list[tuple[Any, Any]] = []
-        self.stopped_notifications = False
         self.disconnected = False
         self.fail_write = False
+        self.version = b""
 
     async def start_notify(self, characteristic: Any, callback: Any) -> None:
+        if "notify" not in characteristic.properties:
+            raise ValueError("characteristic does not support notifications")
         self.notifications.append((characteristic, callback))
+
+    async def read_gatt_char(self, characteristic: Any) -> bytes:
+        assert characteristic.uuid == VERSION_UUID
+        return self.version
 
     async def write_gatt_char(self, characteristic: Any, data: bytes, *, response: bool) -> None:
         if self.fail_write:
             raise OSError("GATT write failed")
         self.writes.append((characteristic, bytes(data), response))
-
-    async def stop_notify(self, characteristic: Any) -> None:
-        self.stopped_notifications = True
 
     async def disconnect(self) -> None:
         self.is_connected = False
@@ -465,10 +480,11 @@ async def test_govee_ble_connects_writes_status_and_notifies(monkeypatch: Any) -
 
     assert manager.connected is True
     characteristic, written, response = client.writes[0]
-    assert characteristic.uuid == ble_api.GOVEE_CHARACTERISTIC_UUID
+    assert characteristic.uuid == WRITE_UUID
     assert written == frame
-    assert response is True
-    assert len(client.notifications) == 1
+    assert response is False
+    [(subscribed, _callback)] = client.notifications
+    assert subscribed.uuid == NOTIFY_UUID
 
     notification = build_frame(0x01, [1], opcode=0xAA)
     client.notifications[0][1](client.notifications[0][0], notification)
@@ -479,8 +495,64 @@ async def test_govee_ble_connects_writes_status_and_notifies(monkeypatch: Any) -
 
     await manager.async_stop()
     assert manager.connected is False
-    assert client.stopped_notifications is True
     assert client.disconnected is True
+
+
+async def test_encrypted_device_is_refused_once_instead_of_ignored(monkeypatch: Any) -> None:
+    client = FakeClient()
+    client.version = b"\x01\x02"
+    client.services.service.characteristics[VERSION_UUID] = FakeCharacteristic(VERSION_UUID, "read")
+    connections = 0
+
+    async def fake_device(_hass: Any, _address: str) -> Any:
+        return object()
+
+    async def fake_establish(_device: Any, _name: str, _disconnected_callback: Any) -> FakeClient:
+        nonlocal connections
+        connections += 1
+        return client
+
+    monkeypatch.setattr(ble_api, "_async_ble_device", fake_device)
+    monkeypatch.setattr(ble_api, "_async_establish", fake_establish)
+    manager = ble_api.GoveeBle(None, ADDRESS, "Lamp", lambda _frame: None)
+
+    # The device would drop a plain frame without an error, so it must not
+    # count as sent. Later commands fall back without connecting again.
+    for _ in range(2):
+        with pytest.raises(ble_api.GoveeBleError, match="encrypted"):
+            await manager.async_send_frames([build_frame(0x01, [1])])
+
+    assert client.writes == []
+    assert client.disconnected is True
+    assert connections == 1
+
+
+async def test_encrypted_model_without_a_version_is_never_claimed() -> None:
+    transport = BleGattTransport(available=True)
+
+    assert transport.supports(device(sku="H6604", profile=profile_for("H6604"))) is False
+
+
+async def test_battery_sensors_are_never_connected_to() -> None:
+    transport = BleGattTransport(available=True)
+    sensor = device(sku="H5075", profile=profile_for("H5075"))
+
+    assert transport.supports(sensor) is False
+    assert transport.supports_status(sensor) is False
+
+
+async def test_status_prefers_a_full_report_over_the_ble_power_read() -> None:
+    managers: list[FakeManager] = []
+    iot = FakeIot()
+    router = CommandRouter(
+        (
+            BleGattTransport(available=True, manager_factory=manager_factory(managers)),
+            CloudMqttTransport(enabled=True, client=iot),  # type: ignore[arg-type],
+        )
+    )
+
+    assert await router.request_status(device()) is TransportKind.CLOUD_MQTT
+    assert await router.request_status(device(iot_topic=None)) is TransportKind.BLE_GATT
 
 
 async def test_govee_ble_connect_failure_raises_not_sent(monkeypatch: Any) -> None:

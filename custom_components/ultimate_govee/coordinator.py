@@ -35,6 +35,7 @@ from .tap_to_runs import TapAction, TapToRun, parse_tap_to_runs
 from .transport import (
     CommandRouter,
     LanObservation,
+    SensorReading,
     StatusReport,
     TransportContext,
     TransportStatus,
@@ -95,6 +96,7 @@ class GoveeCoordinator(DataUpdateCoordinator[GoveeData]):
                 certificate=self.cloud.get_iot_certificate,
                 on_event=self._handle_inbound,
                 on_endpoint_lost=self._handle_lan_endpoint_lost,
+                device_for_ble_address=self._device_for_ble_address,
             ),
         )
         self._refreshing = False
@@ -154,13 +156,16 @@ class GoveeCoordinator(DataUpdateCoordinator[GoveeData]):
             except (GoveeApiError, OSError) as err:
                 _LOGGER.debug("Status request failed for %s: %s", device.name, err)
 
-    def _handle_inbound(self, event: StatusReport | LanObservation) -> None:
+    def _handle_inbound(self, event: StatusReport | LanObservation | SensorReading) -> None:
         """Apply one typed event reported by a transport."""
         device = self.fleet.get(event.device_id)
         if device is None:
             return
         if isinstance(event, LanObservation):
             self.fleet.observe_lan(event.device_id, event.ip, event.seen_at)
+            return
+        if isinstance(event, SensorReading):
+            self.fleet.apply_state(event.device_id, {"online": True, **event.values})
             return
         decoded = decode_message(device.profile, dict(event.payload))
         if decoded.online is None:
@@ -181,6 +186,10 @@ class GoveeCoordinator(DataUpdateCoordinator[GoveeData]):
         if self._refreshing:
             return
         self.async_update_listeners()
+
+    def _device_for_ble_address(self, address: str) -> str | None:
+        """Find a device in the current fleet, which may have been replaced."""
+        return self.fleet.device_id_for_ble_address(address)
 
     def _handle_lan_endpoint_lost(self, device_id: str) -> None:
         """Forget a LAN endpoint the transport could not reach."""

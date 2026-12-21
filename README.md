@@ -18,7 +18,7 @@ A Home Assistant custom integration for Govee lights, switches, sensors, fans,
 humidifiers, purifiers, dehumidifiers, heaters, ice makers, kettles and more.
 
 The integration controls devices through Govee's cloud (AWS IoT MQTT) and,
-when available, directly over the local network. It is the Home Assistant
+when available, directly over the local network or Bluetooth. It is the Home Assistant
 successor to [`ultimate-govee`](https://github.com/constructorfleet/ultimate-govee)
 and reuses the opcode work from that project plus
 [`homebridge-govee`](https://github.com/homebridge-plugins/homebridge-govee).
@@ -28,6 +28,7 @@ and reuses the opcode work from that project plus
 - Cloud login with email verification codes and reauthentication.
 - AWS IoT command and status transport with mutual TLS.
 - LAN discovery and control for devices that expose the local UDP API.
+- Bluetooth control of nearby devices, and live readings from Bluetooth sensors.
 - Lights with brightness, RGB, colour temperature and effects.
 - Switches and multi-gang outlets, including per-gang entities.
 - Fans, ceiling fans, purifiers, humidifiers, dehumidifiers and heaters.
@@ -68,7 +69,7 @@ The integration creates one config entry per Govee account. Use the entry's
 - ignore devices, which removes their Home Assistant devices and entities;
 - enable or disable light-effect fetching;
 - enable optional tap-to-run buttons;
-- enable or disable LAN and cloud transports;
+- enable or disable Bluetooth, LAN and cloud transports;
 - tune the polling and LAN discovery intervals.
 
 ## Supported devices

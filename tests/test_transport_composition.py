@@ -10,6 +10,7 @@ import pytest
 
 from custom_components.ultimate_govee.api.cloud import GoveeApiError
 from custom_components.ultimate_govee.const import (
+    CONF_ENABLE_BLE,
     CONF_ENABLE_IOT,
     CONF_ENABLE_LAN,
     CONF_LAN_SCAN_INTERVAL,
@@ -134,6 +135,21 @@ async def test_options_flow_into_adapter_enablement() -> None:
     assert status["ble_gatt"].supported is False
     assert status["lan_udp"].enabled is False
     assert status["cloud_mqtt"].enabled is False
+
+
+async def test_bluetooth_can_be_turned_off() -> None:
+    hass = SimpleNamespace(
+        loop=asyncio.get_running_loop(),
+        config=SimpleNamespace(components={"bluetooth"}),
+    )
+
+    router = CommandRouter.from_options(
+        GoveeOptions.from_mapping({CONF_ENABLE_BLE: False}), context(hass)
+    )
+    status = router.status()
+
+    assert status["ble_gatt"].enabled is False
+    assert status["ble_broadcast"].enabled is False
 
 
 async def test_a_new_transport_is_one_builder_not_a_caller_edit() -> None:

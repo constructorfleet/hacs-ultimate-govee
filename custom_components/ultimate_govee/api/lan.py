@@ -26,14 +26,16 @@ class GoveeLan:
         self._loop = loop
         self._on_message = on_message
         self._listener: asyncio.DatagramTransport | None = None
+        self._listener_closed = asyncio.Event()
         self._sender: asyncio.DatagramTransport | None = None
 
     async def async_start(self) -> None:
         """Bind the reply listener and the multicast sender."""
         if self._listener is not None:
             return
+        self._listener_closed.clear()
         listener, _ = await self._loop.create_datagram_endpoint(
-            lambda: _LanProtocol(self._handle_datagram),
+            lambda: _LanProtocol(self._handle_datagram, self._listener_closed),
             local_addr=("0.0.0.0", LISTEN_PORT),
             allow_broadcast=True,
         )
@@ -56,13 +58,18 @@ class GoveeLan:
         await self.async_scan()
 
     async def async_stop(self) -> None:
-        """Close both sockets."""
-        if self._listener is not None:
-            self._listener.close()
-            self._listener = None
+        """Close both sockets and wait until the listening port is free.
+
+        asyncio closes the socket after ``close`` returns, so a reload would
+        otherwise find the port still in use.
+        """
         if self._sender is not None:
             self._sender.close()
             self._sender = None
+        if self._listener is not None:
+            self._listener.close()
+            self._listener = None
+            await self._listener_closed.wait()
 
     async def async_scan(self) -> None:
         """Send the multicast scan request."""
@@ -100,8 +107,14 @@ class GoveeLan:
 
 
 class _LanProtocol(asyncio.DatagramProtocol):
-    def __init__(self, callback: Callable[[dict[str, Any], tuple[str, int]], None]) -> None:
+    def __init__(
+        self, callback: Callable[[dict[str, Any], tuple[str, int]], None], closed: asyncio.Event
+    ) -> None:
         self._callback = callback
+        self._closed = closed
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        self._closed.set()
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         try:

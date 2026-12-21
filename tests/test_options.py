@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from custom_components.ultimate_govee.const import (
+    CONF_ENABLE_BLE,
     CONF_ENABLE_EFFECTS,
     CONF_ENABLE_IOT,
     CONF_ENABLE_LAN,
@@ -12,6 +13,7 @@ from custom_components.ultimate_govee.const import (
     CONF_IGNORED_DEVICES,
     CONF_LAN_SCAN_INTERVAL,
     CONF_POLL_INTERVAL,
+    DEFAULT_ENABLE_BLE,
     DEFAULT_ENABLE_EFFECTS,
     DEFAULT_ENABLE_IOT,
     DEFAULT_ENABLE_LAN,
@@ -27,6 +29,7 @@ def test_defaults_come_from_const() -> None:
 
     assert options.poll_interval == DEFAULT_POLL_INTERVAL
     assert options.lan_scan_interval == DEFAULT_LAN_SCAN_INTERVAL
+    assert options.enable_ble is DEFAULT_ENABLE_BLE
     assert options.enable_lan is DEFAULT_ENABLE_LAN
     assert options.enable_iot is DEFAULT_ENABLE_IOT
     assert options.enable_effects is DEFAULT_ENABLE_EFFECTS
@@ -64,6 +67,7 @@ def test_as_dict_round_trips() -> None:
     original = GoveeOptions.from_mapping(
         {
             CONF_POLL_INTERVAL: 30,
+            CONF_ENABLE_BLE: False,
             CONF_IGNORED_DEVICES: ["device-1"],
         }
     )

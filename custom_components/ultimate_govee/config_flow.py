@@ -25,6 +25,7 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_CODE,
     CONF_EMAIL,
+    CONF_ENABLE_BLE,
     CONF_ENABLE_EFFECTS,
     CONF_ENABLE_IOT,
     CONF_ENABLE_LAN,
@@ -226,6 +227,10 @@ class UltimateGoveeOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_ENABLE_TAP_TO_RUNS,
                     default=options.enable_tap_to_runs,
+                ): bool,
+                vol.Optional(
+                    CONF_ENABLE_BLE,
+                    default=options.enable_ble,
                 ): bool,
                 vol.Optional(
                     CONF_ENABLE_LAN,

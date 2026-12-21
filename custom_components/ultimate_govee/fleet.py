@@ -101,6 +101,13 @@ class Fleet:
         """Return one device, if it is in the fleet."""
         return self._devices.get(device_id)
 
+    def device_id_for_ble_address(self, address: str) -> str | None:
+        """Return the device that uses a Bluetooth address, if one does."""
+        for device_id, device in self._devices.items():
+            if device.ble_address == address:
+                return device_id
+        return None
+
     def values(self) -> ValuesView[GoveeDevice]:
         """Return the devices in the fleet."""
         return self._devices.values()
@@ -372,7 +379,11 @@ def _normalise_ble_address(value: Any) -> str | None:
     address = value.strip()
     if not address or _BLE_ADDRESS_RE.fullmatch(address) is None:
         return None
-    return address.upper()
+    if len(address) == 36:  # a UUID, from stacks that hide the real address
+        return address.upper()
+    # Home Assistant looks addresses up as upper-case pairs joined by colons.
+    digits = re.sub("[:-]", "", address).upper()
+    return ":".join(digits[index : index + 2] for index in range(0, 12, 2))
 
 
 def _profile_inputs_changed(previous: dict[str, Any], current: dict[str, Any]) -> bool:

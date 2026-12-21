@@ -45,6 +45,7 @@
           "ignored_devices": "Ignored devices",
           "enable_effects": "Load light effects",
           "enable_tap_to_runs": "Create tap-to-run buttons",
+          "enable_ble": "Use Bluetooth",
           "enable_lan": "Use local network control",
           "enable_iot": "Use cloud (AWS IoT) control",
           "poll_interval": "Cloud poll interval",
@@ -53,6 +54,7 @@
         "data_description": {
           "ignored_devices": "Devices removed here are deleted from Home Assistant until you clear the selection.",
           "enable_effects": "Fetch the effect library for colour-capable lights.",
+          "enable_ble": "Control nearby devices and read sensors over Bluetooth. Turn this off if the Govee app has trouble connecting.",
           "enable_tap_to_runs": "Add a button for each Govee one-click scene. Requires cloud control."
         }
       }
