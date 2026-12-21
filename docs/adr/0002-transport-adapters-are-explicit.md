@@ -1,6 +1,6 @@
 # Every known transport path is an explicit adapter
 
-The integration models every known Govee transport as a named adapter: AWS IoT, local LAN over UDP, local MQTT, BLE GATT, and BLE broadcast. Only AWS IoT and local LAN are implemented today; the others report `unsupported` rather than being absent or silently routed through a lookalike path. Provisioning paths (SoftAP/HTTP and Matter commissioning) are separate from command transports.
+The integration models every known Govee transport as a named adapter: AWS IoT, local LAN over UDP, local MQTT, BLE GATT, and BLE broadcast. AWS IoT, local LAN, and BLE GATT are implemented; local MQTT and BLE broadcast report `unsupported` rather than being absent or silently routed through a lookalike path. Provisioning paths (SoftAP/HTTP and Matter commissioning) are separate from command transports.
 
 ## Consequences
 

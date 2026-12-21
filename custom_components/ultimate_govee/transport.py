@@ -432,8 +432,12 @@ def _ble_frames(command: Command, profile: DeviceProfile) -> list[bytes]:
     parameters = command.parameters
 
     if command.action == ACTION_POWER:
+        if parameters.get("channel") is not None:
+            # Register 0x01 switches the whole device and no per-gang frame is
+            # documented. Fall back instead of switching every gang.
+            raise TransportUnavailable("BLE has no per-gang power frame; use LAN or cloud")
         # Wire power values are profile-specific (some switches use 17/16);
-        # the BLE frame is always a plain 1/0, including per-gang power.
+        # the BLE frame is always a plain 1/0.
         return [build_frame(0x01, [1 if parameters["on"] else 0])]
 
     if command.action == ACTION_BRIGHTNESS:

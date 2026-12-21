@@ -15,6 +15,7 @@ import custom_components.ultimate_govee.api.ble as ble_api
 from custom_components.ultimate_govee.api.cloud import GoveeApiError
 from custom_components.ultimate_govee.models import DeviceState, GoveeDevice
 from custom_components.ultimate_govee.profiles import profile_for
+from custom_components.ultimate_govee.protocol import commands
 from custom_components.ultimate_govee.protocol.codec import build_frame, bytes_to_base64
 from custom_components.ultimate_govee.protocol.command import (
     Command,
@@ -257,6 +258,25 @@ async def test_router_falls_back_when_ble_write_fails(caplog: Any) -> None:
     assert iot.sent == [("topic/device-1", "turn", {"val": 1}, 0, 1)]
     assert "BLE command failed" in caplog.text
     assert ADDRESS in caplog.text
+
+
+async def test_gang_power_falls_back_because_ble_has_no_gang_frame() -> None:
+    managers: list[FakeManager] = []
+    iot = FakeIot()
+    router = CommandRouter(
+        (
+            BleGattTransport(available=True, manager_factory=manager_factory(managers)),
+            CloudMqttTransport(enabled=True, client=iot),  # type: ignore[arg-type],
+        )
+    )
+    profile = profile_for("H5082")
+    target = device(sku="H5082", profile=profile)
+
+    used = await router.send(target, commands.gang_power(profile, 1, True))
+
+    assert used is TransportKind.CLOUD_MQTT
+    assert managers == []
+    assert iot.sent == [("topic/device-1", "turn", {"val": 34}, 0, 1)]
 
 
 async def test_router_falls_back_when_ble_has_no_address() -> None:

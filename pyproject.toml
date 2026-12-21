@@ -15,6 +15,9 @@ dev = [
     # requirements are not installed by pytest-homeassistant-custom-component.
     "aiousbwatcher==1.1.2",
     "serialx==1.11.0",
+    # Home Assistant 2026.10 pins this version. The test plugin's Bluetooth
+    # fixtures patch its internals and break on later releases.
+    "habluetooth==7.1.2",
     "pytest-homeassistant-custom-component==0.13.375",
     "pytest-asyncio==1.4.0",
     "ruff==0.17.6",
