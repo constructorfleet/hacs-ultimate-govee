@@ -33,7 +33,7 @@ class GoveeLan:
         if self._listener is not None:
             return
         listener, _ = await self._loop.create_datagram_endpoint(
-            _LanProtocol(self._handle_datagram),
+            lambda: _LanProtocol(self._handle_datagram),
             local_addr=("0.0.0.0", LISTEN_PORT),
             allow_broadcast=True,
         )
