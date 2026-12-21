@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
+import pytest
+
+from custom_components.ultimate_govee.api import lan as lan_api
 from custom_components.ultimate_govee.api.lan import LISTEN_PORT, GoveeLan
 
 
@@ -40,3 +44,20 @@ async def test_started_client_delivers_datagrams(socket_enabled: None) -> None:
     loop.listener.datagram_received(payload, ("192.0.2.1", 4002))
 
     assert received == [("device-1", "scan", data, "192.0.2.1")]
+
+
+async def test_a_reload_can_bind_the_port_again(
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("0.0.0.0", 0))
+        monkeypatch.setattr(lan_api, "LISTEN_PORT", probe.getsockname()[1])
+    monkeypatch.setattr(GoveeLan, "async_scan", AsyncMock())
+    loop = asyncio.get_running_loop()
+    first, second = (GoveeLan(loop, Mock()) for _ in range(2))
+
+    await first.async_start()
+    await first.async_stop()
+    await second.async_start()
+
+    await second.async_stop()
