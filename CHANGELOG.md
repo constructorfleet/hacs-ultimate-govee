@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/constructorfleet/hacs-ultimate-govee/compare/v0.2.0...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* add BLE GATT transport ([#5](https://github.com/constructorfleet/hacs-ultimate-govee/issues/5)) ([4958922](https://github.com/constructorfleet/hacs-ultimate-govee/commit/495892291a9ee99f86ff6590a1bbd3210505f54d))
+* connect to BLE devices and read BLE sensors ([#13](https://github.com/constructorfleet/hacs-ultimate-govee/issues/13)) ([063e14b](https://github.com/constructorfleet/hacs-ultimate-govee/commit/063e14b2a4b4889d7135ad81e814199771530c16))
+
+
+### Bug Fixes
+
+* redact diagnostics identifiers and stop BLE switching every gang ([#11](https://github.com/constructorfleet/hacs-ultimate-govee/issues/11)) ([b8a7cfe](https://github.com/constructorfleet/hacs-ultimate-govee/commit/b8a7cfec34b6b3621dec3831edcdc1926bf9473e))
+* support Govee login codes and start LAN discovery ([#12](https://github.com/constructorfleet/hacs-ultimate-govee/issues/12)) ([f53887f](https://github.com/constructorfleet/hacs-ultimate-govee/commit/f53887fa72ba061be1d30ef2851a8586da553f58))
+
 ## [0.2.0](https://github.com/constructorfleet/hacs-ultimate-govee/compare/v0.1.1...v0.2.0) (2026-11-21)
 
 
