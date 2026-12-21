@@ -19,13 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from .api.ble import GoveeBle
+from .api.ble_broadcast import GoveeBroadcastListener
 from .api.cloud import GoveeApiError
 from .api.iot import GoveeIot
 from .api.lan import GoveeLan
 from .ble_links import BleLinkSet, BleLinkSetClosed, BleLinkSpec
 from .models import GoveeDevice
 from .options import GoveeOptions
-from .profiles import DeviceProfile
+from .profiles import FEATURE_POWER, DeviceProfile
 from .protocol.codec import build_frame, bytes_to_base64
 from .protocol.command import (
     ACTION_BRIGHTNESS,
@@ -40,6 +41,8 @@ from .protocol.command import (
 _LOGGER = logging.getLogger(__name__)
 FRAME_LENGTH = 20
 BLE_STATUS_PREFIXES = frozenset({0xAA, 0xEE})
+# These need an encrypted session but expose no protocol version to detect it by.
+BLE_ENCRYPTED_MODELS = frozenset({"H6604"})
 GANG_VALUES = ((17, 16), (34, 32), (68, 64))
 CLOUD_ACTIONS = frozenset(
     {ACTION_POWER, ACTION_BRIGHTNESS, ACTION_COLOR, ACTION_FRAMES, ACTION_CLOUD}
@@ -93,7 +96,15 @@ class LanObservation:
     seen_at: float
 
 
-InboundEvent = StatusReport | LanObservation
+@dataclass(frozen=True, slots=True)
+class SensorReading:
+    """Readings a sensor broadcast, already in ``DeviceState`` fields and units."""
+
+    device_id: str
+    values: Mapping[str, float]
+
+
+InboundEvent = StatusReport | LanObservation | SensorReading
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,7 +288,13 @@ class BleGattTransport(Transport):
         return self._links.count
 
     def supports(self, device: GoveeDevice) -> bool:
-        return self.enabled and bool(device.ble_address)
+        return (
+            self.enabled
+            and bool(device.ble_address)
+            and device.sku not in BLE_ENCRYPTED_MODELS
+            # Sensors have nothing to control, and connecting drains their battery.
+            and FEATURE_POWER in device.profile.features
+        )
 
     async def async_start(self) -> None:
         """Open the connection set so links may be created on demand."""
@@ -398,16 +415,75 @@ class BleGattTransport(Transport):
         )
 
 
-class BleBroadcastTransport(UnsupportedTransport):
-    """Receive-only BLE advertisement observer for sensors.
+class BleBroadcastTransport(Transport):
+    """Receive-only path for the readings sensors broadcast over Bluetooth.
 
-    The Govee advertisement only carries identity (goods type, pact type and
-    protocol revision); sensor readings arrive through GATT notifications or
-    cloud push. There is no generic, safe reading to expose from an advert, so
-    this path stays explicitly unsupported rather than inventing sensor data.
+    It carries no commands or status requests, so it never claims a device.
     """
 
     kind = TransportKind.BLE_BROADCAST
+
+    def __init__(
+        self,
+        hass: Any | None = None,
+        *,
+        available: bool | None = None,
+        device_for_address: Callable[[str], str | None] | None = None,
+        on_event: Callable[[InboundEvent], None] | None = None,
+    ) -> None:
+        self.enabled = _bluetooth_available(hass) if available is None else available
+        self._device_for_address = device_for_address or (lambda _address: None)
+        self._on_event = on_event
+        self._listener = GoveeBroadcastListener(
+            hass,
+            lambda address: self._device_for_address(address) is not None,
+            self._handle_reading,
+        )
+
+    @property
+    def supported(self) -> bool:
+        return self.enabled
+
+    @property
+    def connected(self) -> bool:
+        return self._listener.started
+
+    def supports(self, device: GoveeDevice) -> bool:
+        return False
+
+    async def async_start(self) -> None:
+        """Listen for sensor broadcasts when Bluetooth is available."""
+        if self.enabled:
+            self._listener.start()
+
+    async def async_stop(self) -> None:
+        """Stop listening for sensor broadcasts."""
+        self._listener.stop()
+
+    async def async_scan(self) -> None:
+        """Pick up broadcasts heard before a device joined the fleet."""
+        if self._listener.started:
+            self._listener.replay()
+
+    async def send(self, device: GoveeDevice, command: Command) -> None:
+        raise TransportUnavailable("BLE broadcast is receive-only")
+
+    async def request_status(self, device: GoveeDevice) -> None:
+        raise TransportUnavailable("BLE broadcast is receive-only")
+
+    def _handle_reading(self, address: str, values: dict[str, float]) -> None:
+        device_id = self._device_for_address(address)
+        if device_id is not None and self._on_event is not None:
+            self._on_event(SensorReading(device_id, values))
+
+    def status(self) -> TransportStatus:
+        return TransportStatus(
+            kind=self.kind,
+            supported=self.supported,
+            enabled=self.enabled,
+            started=self._listener.started,
+            connected=self.connected,
+        )
 
 
 def _bluetooth_available(hass: Any | None) -> bool:
@@ -845,17 +921,27 @@ class TransportContext:
     certificate: Callable[[], Awaitable[dict[str, Any]]] | None = None
     on_event: Callable[[InboundEvent], None] | None = None
     on_endpoint_lost: Callable[[str], None] | None = None
+    device_for_ble_address: Callable[[str], str | None] | None = None
 
 
 TransportBuilder = Callable[[TransportContext, GoveeOptions], Transport | None]
 
 
-def _build_ble_gatt(context: TransportContext, _options: GoveeOptions) -> Transport:
-    return BleGattTransport(context.hass, on_report=context.on_event)
+def _build_ble_gatt(context: TransportContext, options: GoveeOptions) -> Transport:
+    return BleGattTransport(
+        context.hass,
+        available=options.enable_ble and _bluetooth_available(context.hass),
+        on_report=context.on_event,
+    )
 
 
-def _build_ble_broadcast(_context: TransportContext, _options: GoveeOptions) -> Transport:
-    return BleBroadcastTransport()
+def _build_ble_broadcast(context: TransportContext, options: GoveeOptions) -> Transport:
+    return BleBroadcastTransport(
+        context.hass,
+        available=options.enable_ble and _bluetooth_available(context.hass),
+        device_for_address=context.device_for_ble_address,
+        on_event=context.on_event,
+    )
 
 
 def _build_lan_udp(context: TransportContext, options: GoveeOptions) -> Transport:
@@ -903,6 +989,14 @@ class CommandRouter:
         TransportKind.LAN_UDP,
         TransportKind.LOCAL_MQTT,
         TransportKind.CLOUD_MQTT,
+    )
+    # A BLE status read returns only power, so ask the paths that report the
+    # whole state first.
+    _STATUS_ORDER = (
+        TransportKind.LAN_UDP,
+        TransportKind.LOCAL_MQTT,
+        TransportKind.CLOUD_MQTT,
+        TransportKind.BLE_GATT,
     )
 
     def __init__(self, transports: Iterable[Transport]) -> None:
@@ -961,13 +1055,13 @@ class CommandRouter:
             self._last_scan[transport.kind] = observed
             await transport.async_scan()
 
-    def _ordered(self) -> Iterable[Transport]:
-        for kind in self._ORDER:
+    def _ordered(self, order: tuple[TransportKind, ...]) -> Iterable[Transport]:
+        for kind in order:
             transport = self._transports.get(kind)
             if transport is not None:
                 yield transport
         for kind, transport in self._transports.items():
-            if kind not in self._ORDER and kind is not TransportKind.BLE_BROADCAST:
+            if kind not in order and kind is not TransportKind.BLE_BROADCAST:
                 yield transport
 
     async def send(self, device: GoveeDevice, command: Command) -> TransportKind:
@@ -977,7 +1071,7 @@ class CommandRouter:
         support. Fallback happens only when an adapter that claimed the command
         reports it was not sent.
         """
-        for transport in self._ordered():
+        for transport in self._ordered(self._ORDER):
             if not transport.supports(device) or not transport.supports_command(command):
                 continue
             try:
@@ -989,7 +1083,7 @@ class CommandRouter:
 
     async def request_status(self, device: GoveeDevice) -> TransportKind:
         """Request status and return the transport that accepted it."""
-        for transport in self._ordered():
+        for transport in self._ordered(self._STATUS_ORDER):
             if not transport.supports_status(device):
                 continue
             try:

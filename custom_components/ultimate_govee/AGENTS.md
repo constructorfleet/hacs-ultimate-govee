@@ -26,7 +26,10 @@ Home Assistant surface, device fleet, and transport routing. Has its own file as
 - Order: BLE GATT, LAN UDP, local MQTT, cloud MQTT. The first adapter where `supports()` and `supports_command()` both hold gets the command.
 - Fallback happens only on `TransportNotSent`. Any other exception propagates, so an adapter must raise `TransportNotSent` only when nothing was accepted.
 - BLE declines colour (layout is family-specific) and per-gang power (no documented frame); LAN and BLE decline `ACTION_CLOUD`.
-- Local MQTT and BLE broadcast are registered but report `supported=False`. Keep them visible in diagnostics.
+- Status order puts BLE GATT last: its status read returns only power, so it would hide the full LAN or cloud report.
+- BLE GATT writes to `...2b11` and listens on `...2b10`. Protocol version 2 devices (`...2b12`) drop plain frames silently, so they must count as not sent. Battery sensors are never connected to.
+- BLE broadcast is receive-only: `api/ble_broadcast.py` decodes sensor advertisements into `SensorReading`.
+- Local MQTT is registered but reports `supported=False`. Keep it visible in diagnostics.
 - Cloud status polls skip devices whose state is offline.
 - Adapters declare `scan_interval`; the router owns the clock. Do not add timers inside adapters.
 
@@ -46,7 +49,7 @@ Home Assistant surface, device fleet, and transport routing. Has its own file as
 
 - `strings.json` and `translations/en.json` are byte-identical. Edit both.
 - `NoTransportAvailable` subclasses `GoveeApiError`; `GoveeEntity._send` turns that into `HomeAssistantError`.
-- Bluetooth and bleak imports stay lazy inside `api/ble.py` functions so tests can run without a stack.
+- Bluetooth and bleak imports stay lazy inside `api/ble.py` and `api/ble_broadcast.py` functions so tests can run without a stack.
 
 ## ANTI-PATTERNS
 

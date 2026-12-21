@@ -16,6 +16,7 @@ CONF_REFRESH_TOKEN: Final = "refresh_token"
 CONF_CLIENT_ID: Final = "client_id"
 CONF_ACCOUNT_ID: Final = "account_id"
 CONF_ACCOUNT_TOPIC: Final = "account_topic"
+CONF_ENABLE_BLE: Final = "enable_ble"
 CONF_ENABLE_LAN: Final = "enable_lan"
 CONF_ENABLE_IOT: Final = "enable_iot"
 CONF_ENABLE_EFFECTS: Final = "enable_effects"
@@ -24,6 +25,7 @@ CONF_IGNORED_DEVICES: Final = "ignored_devices"
 CONF_POLL_INTERVAL: Final = "poll_interval"
 CONF_LAN_SCAN_INTERVAL: Final = "lan_scan_interval"
 
+DEFAULT_ENABLE_BLE: Final = True
 DEFAULT_ENABLE_LAN: Final = True
 DEFAULT_ENABLE_IOT: Final = True
 DEFAULT_ENABLE_EFFECTS: Final = True

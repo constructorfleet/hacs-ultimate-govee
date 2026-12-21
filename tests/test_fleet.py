@@ -122,6 +122,21 @@ def test_ble_address_is_read_from_cloud_settings() -> None:
     assert device.ble_address == "AA:BB:CC:DD:EE:FF"
 
 
+def test_ble_address_is_stored_the_way_home_assistant_looks_it_up() -> None:
+    fleet = Fleet()
+
+    fleet.reconcile(
+        [
+            _raw("device-1", settings={"address": "aabbccddeeff"}),
+            _raw("device-2", settings={"address": "11-22-33-44-55-66"}),
+        ]
+    )
+
+    assert fleet.device_id_for_ble_address("AA:BB:CC:DD:EE:FF") == "device-1"
+    assert fleet.device_id_for_ble_address("11:22:33:44:55:66") == "device-2"
+    assert fleet.device_id_for_ble_address("00:00:00:00:00:00") is None
+
+
 def test_ble_address_is_read_from_the_device_extension() -> None:
     raw = _raw("device-1")
     raw["deviceExt"]["bleAddress"] = "11:22:33:44:55:66"

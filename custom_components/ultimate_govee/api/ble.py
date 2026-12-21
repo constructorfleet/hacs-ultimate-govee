@@ -5,8 +5,10 @@ Every Govee device that exposes the vendor GATT service speaks the same
 
     0x33  <cmd>  <16 payload bytes>  <XOR of bytes 0..18>
 
-The common service is ``00010203-0405-0607-0809-0a0b0c0d1910`` and the same
-characteristic (``...2b11``) carries both writes and notifications.
+The common service is ``00010203-0405-0607-0809-0a0b0c0d1910``. Commands are
+written to ``...2b11`` and the device answers on ``...2b10``. ``...2b12``, where
+present, reports the protocol version. Version 2 devices expect encrypted frames
+and drop plain ones without an error, so this client refuses to use them.
 
 Bluetooth is optional. Home Assistant's Bluetooth component and
 ``bleak_retry_connector`` are imported lazily so this module can be imported
@@ -27,7 +29,10 @@ from ..protocol.codec import build_frame
 _LOGGER = logging.getLogger(__name__)
 
 GOVEE_SERVICE_UUID = "00010203-0405-0607-0809-0a0b0c0d1910"
-GOVEE_CHARACTERISTIC_UUID = "00010203-0405-0607-0809-0a0b0c0d2b11"
+GOVEE_WRITE_UUID = "00010203-0405-0607-0809-0a0b0c0d2b11"
+GOVEE_NOTIFY_UUID = "00010203-0405-0607-0809-0a0b0c0d2b10"
+GOVEE_VERSION_UUID = "00010203-0405-0607-0809-0a0b0c0d2b12"
+ENCRYPTED_PROTOCOL_VERSION = 2
 
 FRAME_LENGTH = 20
 STATUS_FRAME = build_frame(0x01, opcode=0xAA)
@@ -103,6 +108,7 @@ class GoveeBle:
         self._on_notification = on_notification
         self._client: Any | None = None
         self._characteristic: Any | None = None
+        self._encrypted = False
         self._connect_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
 
@@ -119,23 +125,16 @@ class GoveeBle:
         async with self._connect_lock:
             if self.connected:
                 return
-            if self._client is not None:
-                stale = self._client
-                stale_characteristic = self._characteristic
-                self._client = None
-                self._characteristic = None
-                await self._async_close(
-                    stale,
-                    stop_notify=True,
-                    characteristic=stale_characteristic,
-                )
+            if self._encrypted:
+                raise GoveeBleError(f"{self.name} needs an encrypted BLE session")
+            await self._async_disconnect()
             device = await _async_ble_device(self.hass, self.address)
             client = await _async_establish(device, self.name, self._handle_disconnect)
             try:
                 characteristic = await self._async_prepare(client)
             except Exception as err:
-                await self._async_close(client, stop_notify=False)
-                raise GoveeBleError(f"Could not subscribe to {self.name}: {err}") from err
+                await self._async_close(client)
+                raise GoveeBleError(f"Could not prepare {self.name}: {err}") from err
             self._client = client
             self._characteristic = characteristic
             _LOGGER.debug("Connected to %s (%s) over BLE", self.name, self.address)
@@ -160,8 +159,8 @@ class GoveeBle:
                 raise GoveeBleError(f"BLE link to {self.name} is not ready")
             for frame in payloads:
                 try:
-                    # Govee's vendor characteristic uses an acknowledged write.
-                    await client.write_gatt_char(characteristic, frame, response=True)
+                    acknowledged = "write-without-response" not in characteristic.properties
+                    await client.write_gatt_char(characteristic, frame, response=acknowledged)
                 except Exception as err:
                     _LOGGER.debug(
                         "BLE write failed for %s (%s): %s",
@@ -179,15 +178,10 @@ class GoveeBle:
     async def async_stop(self) -> None:
         """Disconnect and stop notifications."""
         async with self._connect_lock:
-            client = self._client
-            characteristic = self._characteristic
-            self._client = None
-            self._characteristic = None
-        if client is not None:
-            await self._async_close(client, stop_notify=True, characteristic=characteristic)
+            await self._async_disconnect()
 
     async def _async_prepare(self, client: Any) -> Any:
-        """Find the Govee vendor service/characteristic and subscribe."""
+        """Check the device takes plain frames, subscribe, and return its write target."""
         services = getattr(client, "services", None)
         if services is None:
             get_services = getattr(client, "get_services", None)
@@ -196,25 +190,26 @@ class GoveeBle:
         if services is None:
             raise GoveeBleError("The BLE client did not expose GATT services")
 
-        get_service = getattr(services, "get_service", None)
-        service = get_service(GOVEE_SERVICE_UUID) if get_service is not None else None
-        characteristic = None
-        if service is not None:
-            characteristic = service.get_characteristic(GOVEE_CHARACTERISTIC_UUID)
-        if characteristic is None:
-            # A few devices expose the vendor characteristic without the
-            # advertised service UUID; scan the discovered services for it.
-            for candidate in services:
-                characteristic = candidate.get_characteristic(GOVEE_CHARACTERISTIC_UUID)
-                if characteristic is not None:
-                    break
-        if characteristic is None:
-            raise GoveeBleError(
-                f"Govee GATT characteristic {GOVEE_CHARACTERISTIC_UUID} was not found"
-            )
+        service = services.get_service(GOVEE_SERVICE_UUID)
+        # Only the vendor service's version counts: on some models another
+        # service reuses the same characteristic for something else.
+        version = service.get_characteristic(GOVEE_VERSION_UUID) if service is not None else None
+        if version is not None:
+            info = await client.read_gatt_char(version)
+            if len(info) > 1 and info[1] == ENCRYPTED_PROTOCOL_VERSION:
+                self._encrypted = True
+                raise GoveeBleError(f"{self.name} needs an encrypted BLE session")
 
-        await client.start_notify(characteristic, self._handle_notification)
-        return characteristic
+        # A few devices expose the vendor characteristics without the
+        # advertised service UUID, so fall back to every discovered service.
+        candidates = [service] if service is not None else list(services)
+        write = _find_characteristic(candidates, GOVEE_WRITE_UUID)
+        if write is None:
+            raise GoveeBleError(f"Govee GATT characteristic {GOVEE_WRITE_UUID} was not found")
+        notify = _find_characteristic(candidates, GOVEE_NOTIFY_UUID)
+        if notify is not None:
+            await client.start_notify(notify, self._handle_notification)
+        return write
 
     def _handle_notification(self, _sender: Any, data: bytearray) -> None:
         """Forward one notification to the transport callback."""
@@ -244,30 +239,25 @@ class GoveeBle:
 
     async def _async_disconnect(self) -> None:
         client = self._client
-        characteristic = self._characteristic
         self._client = None
         self._characteristic = None
         if client is not None:
-            await self._async_close(client, stop_notify=True, characteristic=characteristic)
+            await self._async_close(client)
 
-    async def _async_close(
-        self,
-        client: Any,
-        *,
-        stop_notify: bool,
-        characteristic: Any | None = None,
-    ) -> None:
-        """Close a client, logging rather than propagating cleanup failures."""
-        if stop_notify and characteristic is not None:
-            stop_notify_call = getattr(client, "stop_notify", None)
-            if stop_notify_call is not None:
-                try:
-                    await stop_notify_call(characteristic)
-                except Exception as err:
-                    _LOGGER.debug("BLE stop_notify failed for %s: %s", self.name, err)
-        disconnect = getattr(client, "disconnect", None)
-        if disconnect is not None:
-            try:
-                await disconnect()
-            except Exception as err:
-                _LOGGER.debug("BLE disconnect failed for %s: %s", self.name, err)
+    async def _async_close(self, client: Any) -> None:
+        """Close a client, logging rather than propagating cleanup failures.
+
+        Disconnecting also ends the notification subscription.
+        """
+        try:
+            await client.disconnect()
+        except Exception as err:
+            _LOGGER.debug("BLE disconnect failed for %s: %s", self.name, err)
+
+
+def _find_characteristic(services: Iterable[Any], uuid: str) -> Any | None:
+    for service in services:
+        characteristic = service.get_characteristic(uuid)
+        if characteristic is not None:
+            return characteristic
+    return None
