@@ -23,8 +23,6 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_EMAIL,
     CONF_PASSWORD,
-    CONF_REFRESH_TOKEN,
-    CONF_TOKEN_EXPIRES_AT,
     DOMAIN,
 )
 from .effects import EffectsLibrary
@@ -78,8 +76,6 @@ class GoveeCoordinator(DataUpdateCoordinator[GoveeData]):
             password=data[CONF_PASSWORD],
             client_id=data.get(CONF_CLIENT_ID),
             access_token=data.get(CONF_ACCESS_TOKEN),
-            refresh_token=data.get(CONF_REFRESH_TOKEN),
-            expires_at=data.get(CONF_TOKEN_EXPIRES_AT),
             account_id=data.get(CONF_ACCOUNT_ID),
             account_topic=data.get(CONF_ACCOUNT_TOPIC),
         )

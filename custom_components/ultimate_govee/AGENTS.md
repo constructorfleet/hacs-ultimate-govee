@@ -37,6 +37,8 @@ Home Assistant surface, device fleet, and transport routing. Has its own file as
 - Refresh reuses `GoveeDevice` objects by id. The profile is not rebuilt; changed profile inputs log a warning asking for a reload.
 - Platforms create entities once at setup, so a newly added device needs an integration reload.
 - In `DeviceState`, `None` means "not reported". A merge never clears a value.
+- Govee's cloud reports failures as HTTP 200 with the real status in the body: 401 is an expired token, 454 means the login needs an emailed code.
+- A stored token is used until Govee rejects it. Do not log in early: accounts with email verification need a new code each time.
 - paho callbacks run on paho's thread: cross to the loop with `call_soon_threadsafe` (see `api/iot.py`).
 - `BleLinkSet` stop is terminal until an explicit start, so a racing command cannot reopen links.
 

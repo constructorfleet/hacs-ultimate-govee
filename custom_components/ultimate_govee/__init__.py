@@ -5,15 +5,16 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api.auth import GoveeAuthError
+from .api.auth import GoveeApiError, GoveeAuthError
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GoveeCoordinator
 
@@ -22,6 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Ultimate Govee from a config entry."""
+    if entry.unique_id is not None and not isinstance(entry.unique_id, str):
+        # Releases up to 0.2.0 stored Govee's numeric account id unconverted.
+        hass.config_entries.async_update_entry(entry, unique_id=str(entry.unique_id))
     cert_dir = Path(hass.config.path(".storage", DOMAIN, entry.entry_id))
     coordinator = GoveeCoordinator(
         hass,
@@ -33,6 +37,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_setup()
     except GoveeAuthError as err:
         raise ConfigEntryAuthFailed(str(err)) from err
+    except (GoveeApiError, aiohttp.ClientError, TimeoutError) as err:
+        raise ConfigEntryNotReady(str(err)) from err
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     _async_remove_ignored_devices(hass, entry, coordinator)

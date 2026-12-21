@@ -26,20 +26,13 @@ class FakeAuth:
         self.password = kwargs["password"]
         self.client_id = kwargs.get("client_id") or "client-1"
         self.access_token = None
-        self.refresh_token = None
-        self.expires_at = 0.0
 
-    async def login(self) -> dict[str, Any]:
+    async def login(self, code: str | None = None) -> None:
         self.access_token = "access"
-        self.refresh_token = "refresh"
-        self.expires_at = 9999999999.0
-        return {"accountId": self.account_id}
 
     def token_data(self) -> dict[str, Any]:
         return {
             "access_token": self.access_token,
-            "refresh_token": self.refresh_token,
-            "token_expires_at": self.expires_at,
             "client_id": self.client_id,
             "account_id": self.account_id,
             "account_topic": self.account_topic,
@@ -59,7 +52,7 @@ class FakeCloud:
 class RejectingAuth(FakeAuth):
     """An auth that rejects the credentials."""
 
-    async def login(self) -> dict[str, Any]:
+    async def login(self, code: str | None = None) -> None:
         raise GoveeAuthError("bad password")
 
 

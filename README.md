@@ -25,7 +25,7 @@ and reuses the opcode work from that project plus
 
 ## Features
 
-- Cloud login with automatic token refresh and reauthentication.
+- Cloud login with email verification codes and reauthentication.
 - AWS IoT command and status transport with mutual TLS.
 - LAN discovery and control for devices that expose the local UDP API.
 - Lights with brightness, RGB, colour temperature and effects.
@@ -60,6 +60,7 @@ Copy `custom_components/ultimate_govee` into your Home Assistant
 1. Go to **Settings → Devices & services → Add integration**.
 2. Search for **Ultimate Govee**.
 3. Enter the email address and password for your Govee Home account.
+4. If Govee emails you a login code, enter it when asked.
 
 The integration creates one config entry per Govee account. Use the entry's
 **Configure** button to:
