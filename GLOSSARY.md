@@ -1,6 +1,6 @@
 # Ultimate Govee
 
-The domain of a Home Assistant integration that controls Govee appliances through Govee's cloud, AWS IoT, and local LAN interfaces.
+The domain of a Home Assistant integration that controls Govee appliances through Govee's cloud, AWS IoT, local LAN, and BLE GATT interfaces.
 
 ## Language
 
@@ -57,7 +57,7 @@ The per-transport encoding of a Command, carrying the payload and envelope metad
 _Avoid_: packet, payload, message.
 
 **Transport**:
-A path by which commands and status requests reach a device, with one adapter per path. Known command paths are AWS IoT, local LAN over UDP, local MQTT, and BLE GATT; BLE broadcast is receive-only. SoftAP/HTTP and Matter are provisioning paths, not command transports. The integration currently implements AWS IoT and local LAN; other adapters are explicit and may report unsupported.
+A path by which commands and status requests reach a device, with one adapter per path. Known command paths are AWS IoT, local LAN over UDP, local MQTT, and BLE GATT; BLE broadcast is receive-only. SoftAP/HTTP and Matter are provisioning paths, not command transports. The integration implements AWS IoT, local LAN, and BLE GATT; local MQTT and BLE broadcast are explicit adapters that report unsupported.
 _Avoid_: channel, link, connection, backend.
 
 **Tap-to-run**:
